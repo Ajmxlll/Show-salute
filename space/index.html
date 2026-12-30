@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Show / Salute</title>
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Show">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" id="appleIcon" href="icon.svg">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: #000; color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  body { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 20px calc(env(safe-area-inset-bottom) + 24px); }
+  button { font: inherit; color: #fff; background: none; border: none; cursor: pointer; padding: 0; }
+  button:disabled { opacity: .35; cursor: default; }
+
+  /* Top stats line, as in the Space */
+  .stats { display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+    color: #8e8e93; font-size: 15px; padding: 6px 0 18px; }
+  .stats .salutes { white-space: nowrap; }
+  .stats .salutes b { color: #fff; font-weight: 600; }
+
+  /* Add player */
+  .add-player { display: flex; gap: 10px; }
+  .add-player input { flex: 1; min-width: 0; background: #000; border: 1px solid #3a3a3c; border-radius: 14px;
+    color: #fff; font-size: 17px; padding: 15px 16px; outline: none; }
+  .add-player input::placeholder { color: #8e8e93; }
+  .add-player input:disabled { opacity: .4; }
+  .add-player button { background: #fff; color: #000; font-size: 17px; font-weight: 600;
+    border-radius: 14px; padding: 0 22px; white-space: nowrap; }
+  .hint { color: #8e8e93; font-size: 16px; line-height: 1.45; margin: 16px 0 14px; }
+  #deleteAllBtn { color: #ff453a; font-size: 16px; font-weight: 600; padding: 4px 0 10px; }
+
+  /* Player blocks */
+  .row-wrap { position: relative; overflow: hidden; }
+  .remove-btn { position: absolute; right: 0; top: 0; bottom: 0; width: 88px;
+    background: #ff453a; color: #fff; font-size: 15px; font-weight: 600; }
+  .row { position: relative; background: #000; padding: 20px 0 18px; border-top: 0.5px solid #2c2c2e;
+    touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    will-change: transform; }
+  .row * { touch-action: pan-y; }
+  .p-head { display: flex; align-items: flex-start; gap: 12px; }
+  .p-main { flex: 1; min-width: 0; }
+  .p-name { font-size: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-meta { color: #8e8e93; font-size: 15px; margin-top: 4px; }
+  .p-history { color: #8e8e93; font-size: 15px; margin-top: 6px; word-break: break-all; display: none; }
+  .p-history.open { display: block; }
+  .p-total { font-size: 44px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; line-height: 1; }
+  .progress { height: 4px; background: #2c2c2e; border-radius: 2px; margin: 16px 0 14px; overflow: hidden; }
+  .progress i { display: block; height: 100%; background: #636366; border-radius: 2px; }
+  .p-controls { display: flex; gap: 10px; }
+  .p-controls .add-btn { flex: 1; background: #1c1c1e; border-radius: 14px; font-size: 17px; font-weight: 600; padding: 16px 0; }
+  .p-controls .add-btn:active { background: #2c2c2e; }
+  .p-controls .small-btn { min-width: 64px; border: 1px solid #48484a; border-radius: 14px;
+    font-size: 17px; font-weight: 700; padding: 16px 10px; font-variant-numeric: tabular-nums; }
+  .p-controls .small-btn:active { background: #1c1c1e; }
+  .out .p-name, .out .p-total { color: #636366; }
+  .out .p-meta { color: #ff453a; font-weight: 600; }
+  .winner .p-meta { color: #30d158; font-weight: 700; }
+  .empty { color: #8e8e93; font-size: 16px; padding: 30px 0; text-align: center; line-height: 1.5;
+    border-top: 0.5px solid #2c2c2e; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 22px 0 0; border-top: 0.5px solid #2c2c2e; }
+  .actions button { color: #8e8e93; font-size: 15px; padding: 6px 0; }
+  #confirmBar { display: none; margin-top: 16px; background: #1c1c1e; border-radius: 14px; padding: 16px; }
+  #confirmBar.open { display: block; }
+  #confirmBar p { margin: 0 0 14px; font-size: 15px; }
+  #confirmBar .btns { display: flex; gap: 24px; }
+  #confirmBar button { font-size: 16px; font-weight: 600; }
+  .credit { color: #48484a; font-size: 11px; text-align: center; margin: 28px 0 0; }
+
+  /* Keypad */
+  #keypad { position: fixed; inset: auto 0 0 0; background: #111; border-top: 0.5px solid #2c2c2e;
+    transform: translateY(105%); transition: transform .18s ease-out; z-index: 10;
+    padding-bottom: env(safe-area-inset-bottom); }
+  #keypad.open { transform: translateY(0); }
+  .kp-inner { max-width: 560px; margin: 0 auto; padding: 16px 20px 18px; }
+  .kp-head { display: flex; align-items: baseline; justify-content: space-between; }
+  .kp-name { font-size: 20px; font-weight: 700; }
+  .kp-close { color: #8e8e93; font-size: 15px; padding: 4px 0 4px 14px; }
+  .kp-display { display: flex; align-items: baseline; gap: 10px; padding: 6px 0 12px; min-height: 58px; }
+  .kp-current { color: #8e8e93; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kp-plus { color: #636366; font-size: 24px; }
+  .kp-entry { font-size: 44px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+  .kp-entry.placeholder { color: #3a3a3c; }
+  .kp-newtotal { color: #8e8e93; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .kp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .kp-grid button { background: #1c1c1e; border-radius: 14px; font-size: 26px; font-weight: 600;
+    padding: 15px 0; font-variant-numeric: tabular-nums; }
+  .kp-grid button:active { background: #2c2c2e; }
+  .kp-grid button.fn { font-size: 17px; font-weight: 600; color: #d1d1d6; }
+  .kp-add { width: 100%; margin-top: 10px; background: #fff; color: #000; border-radius: 14px;
+    font-size: 19px; font-weight: 700; padding: 16px 0; }
+  .kp-add:active { background: #d1d1d6; }
+</style>
+</head>
+<body>
+
+<div class="stats">
+  <span id="statsLeft"></span>
+  <span class="salutes" id="statsRight"></span>
+</div>
+
+<form class="add-player" id="addPlayerForm">
+  <input id="playerName" type="text" placeholder="Player name" autocomplete="off" autocapitalize="words" enterkeyhint="done">
+  <button type="submit" id="addPlayerBtn">Add player</button>
+</form>
+<p class="hint">Add everyone before the first points — new players can't join once scoring starts. Swipe a player left to remove them.</p>
+<button id="deleteAllBtn">Delete all players</button>
+
+<div id="confirmBar">
+  <p id="confirmText"></p>
+  <div class="btns">
+    <button id="confirmYes" style="color:#ff453a">Delete all</button>
+    <button id="confirmNo" style="color:#fff">Cancel</button>
+  </div>
+</div>
+
+<main id="list"></main>
+
+<div class="actions">
+  <button id="undoBtn">Undo</button>
+  <button id="resetBtn">Reset scores</button>
+</div>
+
+<p class="credit">by ajmxlll</p>
+
+<section id="keypad" aria-hidden="true">
+  <div class="kp-inner">
+    <div class="kp-head">
+      <div class="kp-name" id="kpName"></div>
+      <button class="kp-close" id="kpClose">Done</button>
+    </div>
+    <div class="kp-display">
+      <span class="kp-current" id="kpCurrent"></span>
+      <span class="kp-plus">+</span>
+      <span class="kp-entry placeholder" id="kpEntry">0</span>
+      <span class="kp-newtotal" id="kpNewTotal"></span>
+    </div>
+    <div class="kp-grid" id="kpGrid"></div>
+    <button class="kp-add" id="kpAdd">Add</button>
+  </div>
+</section>
+
+<script>
+"use strict";
+const KEY = "show-salute-space-v1";
+let state = load();
+let undoStack = [];
+let openHistory = new Set();
+let kp = null; // { queue:[ids], index, entry:"" }
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && Array.isArray(s.players)) return s;
+  } catch (e) {}
+  return { players: [], outCounter: 0 };
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+function snapshot() {
+  undoStack.push(JSON.stringify(state));
+  if (undoStack.length > 60) undoStack.shift();
+}
+const total = p => p.entries.reduce((a, b) => a + b, 0);
+const isOut = p => total(p) >= 100;
+const activePlayers = () => state.players.filter(p => !isOut(p));
+const started = () => state.players.some(p => p.entries.length);
+function winner() {
+  if (state.players.length < 2) return null;
+  const act = activePlayers();
+  return act.length === 1 ? act[0] : null;
+}
+function salutePattern() {
+  const saluters = Math.max(state.players.length - 1, 0);
+  const step = saluters <= 5 ? 2 : 1;
+  return Array.from({ length: saluters }, (_, i) => Math.max(10 - step * i, 0));
+}
+function saluteFor(p) { return salutePattern()[p.outOrder - 1] || 0; }
+function refreshOutOrders() {
+  state.players.forEach(p => { if (!isOut(p)) p.outOrder = null; });
+  const outs = state.players.filter(p => isOut(p)).sort((a, b) => (a.outOrder || 99) - (b.outOrder || 99));
+  outs.forEach((p, i) => p.outOrder = i + 1);
+  state.outCounter = outs.length;
+}
+function addPoints(p, val) {
+  snapshot();
+  p.entries.push(val);
+  if (isOut(p) && !p.outOrder) p.outOrder = ++state.outCounter;
+  save(); render();
+}
+
+const listEl = document.getElementById("list");
+function render() {
+  refreshOutOrders();
+  const win = winner();
+  const n = state.players.length, stillIn = activePlayers().length;
+  document.getElementById("statsLeft").textContent =
+    n + (n === 1 ? " player" : " players") + " · " + stillIn + " still in · out at 100";
+  const pat = salutePattern();
+  document.getElementById("statsRight").innerHTML =
+    pat.length ? "Salutes <b>" + pat.join(" – ") + "</b>" : "";
+  const locked = started();
+  document.getElementById("playerName").disabled = locked;
+  document.getElementById("addPlayerBtn").disabled = locked;
+
+  listEl.innerHTML = "";
+  if (!n) listEl.innerHTML = '<div class="empty">Add players above to start.</div>';
+  state.players.forEach(p => {
+    const t = total(p), out = isOut(p), isWin = win && win.id === p.id;
+    const wrap = document.createElement("div");
+    wrap.className = "row-wrap";
+    const rm = document.createElement("button");
+    rm.className = "remove-btn"; rm.textContent = "Remove";
+    rm.addEventListener("click", () => {
+      snapshot(); state.players = state.players.filter(x => x.id !== p.id); save(); render();
+    });
+    const row = document.createElement("div");
+    row.className = "row" + (out ? " out" : "") + (isWin ? " winner" : "");
+    let meta;
+    if (isWin) meta = "Winner 🏆";
+    else if (out) meta = "Out #" + p.outOrder + " · " + saluteFor(p) + " salute" + (saluteFor(p) === 1 ? "" : "s");
+    else if (!started()) meta = "Ready";
+    else meta = (100 - t) + " to go";
+    const controlsOff = out || !!win;
+    row.innerHTML =
+      '<div class="p-head"><div class="p-main"><div class="p-name"></div><div class="p-meta">' + meta + '</div>' +
+      '<div class="p-history' + (openHistory.has(p.id) ? " open" : "") + '">' +
+      (p.entries.length ? p.entries.join("+") : "No points yet") + '</div></div>' +
+      '<div class="p-total">' + t + '</div></div>' +
+      '<div class="progress"><i style="width:' + Math.min(t, 100) + '%"></i></div>' +
+      '<div class="p-controls">' +
+      '<button class="add-btn" data-act="add"' + (controlsOff ? " disabled" : "") + '>Add points</button>' +
+      '<button class="small-btn" data-act="zero" aria-label="Add 0 for this player"' + (controlsOff ? " disabled" : "") + '>0</button>' +
+      '<button class="small-btn" data-act="plus30"' + (controlsOff ? " disabled" : "") + '>+30</button>' +
+      '</div>';
+    row.querySelector(".p-name").textContent = p.name;
+    attachSwipe(row);
+    row.querySelector(".p-name").addEventListener("click", () => {
+      if (row.dataset.swiped) return;
+      openHistory.has(p.id) ? openHistory.delete(p.id) : openHistory.add(p.id);
+      row.querySelector(".p-history").classList.toggle("open");
+    });
+    row.querySelector('[data-act="add"]').addEventListener("click", () => {
+      if (row.dataset.swiped) return;
+      // Round entry starting at this player, then the active players after them.
+      const idx = state.players.indexOf(p);
+      const queue = state.players.slice(idx).filter(x => !isOut(x)).map(x => x.id);
+      openKeypad(queue);
+    });
+    row.querySelector('[data-act="zero"]').addEventListener("click", () => { if (!row.dataset.swiped) addPoints(p, 0); });
+    row.querySelector('[data-act="plus30"]').addEventListener("click", () => { if (!row.dataset.swiped) addPoints(p, 30); });
+    wrap.appendChild(rm); wrap.appendChild(row);
+    listEl.appendChild(wrap);
+  });
+  document.getElementById("undoBtn").disabled = !undoStack.length;
+  document.getElementById("resetBtn").disabled = !n;
+  document.getElementById("deleteAllBtn").disabled = !n;
+}
+
+/* Swipe left to remove */
+function attachSwipe(row) {
+  let startX = 0, startY = 0, dx = 0, dragging = false, open = false;
+  row.addEventListener("pointerdown", e => {
+    startX = e.clientX; startY = e.clientY; dx = open ? -88 : 0; dragging = true;
+    try { row.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  row.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    const moveX = e.clientX - startX, moveY = e.clientY - startY;
+    if (Math.abs(moveY) > Math.abs(moveX) && Math.abs(dx) < 4) {
+      dragging = false; row.style.transform = open ? "translateX(-88px)" : ""; return;
+    }
+    dx = Math.max(-88, Math.min(0, (open ? -88 : 0) + moveX));
+    row.style.transition = "none";
+    row.style.transform = "translateX(" + dx + "px)";
+  });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    const wasOpen = open;
+    open = dx < -44;
+    row.style.transition = "transform .18s ease-out";
+    row.style.transform = open ? "translateX(-88px)" : "";
+    if (Math.abs(dx) > 6 || wasOpen !== open) {
+      row.dataset.swiped = "1";
+      setTimeout(() => delete row.dataset.swiped, 350);
+    }
+  };
+  row.addEventListener("pointerup", end);
+  row.addEventListener("pointercancel", end);
+}
+
+/* Add player */
+document.getElementById("addPlayerForm").addEventListener("submit", e => {
+  e.preventDefault();
+  if (started()) return;
+  const input = document.getElementById("playerName");
+  const name = input.value.trim();
+  if (!name) return;
+  snapshot();
+  state.players.push({ id: Date.now() + "-" + Math.random().toString(36).slice(2, 7), name, entries: [], outOrder: null });
+  input.value = "";
+  save(); render();
+  input.focus();
+});
+
+/* Keypad */
+const kpEl = document.getElementById("keypad");
+const grid = document.getElementById("kpGrid");
+["1","2","3","4","5","6","7","8","9","Skip · 0","0","⌫"].forEach(k => {
+  const b = document.createElement("button");
+  b.textContent = k;
+  if (k === "Skip · 0" || k === "⌫") b.className = "fn";
+  b.addEventListener("click", () => kpKey(k));
+  grid.appendChild(b);
+});
+const plus30 = document.createElement("button");
+plus30.textContent = "+30"; plus30.className = "fn"; plus30.style.gridColumn = "1 / -1";
+plus30.addEventListener("click", () => { if (kp) { kp.entry = "30"; kpRender(); } });
+grid.appendChild(plus30);
+
+function openKeypad(queue) {
+  queue = queue.filter(id => { const p = state.players.find(x => x.id === id); return p && !isOut(p); });
+  if (!queue.length || winner()) return;
+  kp = { queue, index: 0, entry: "" };
+  kpEl.classList.add("open"); kpEl.setAttribute("aria-hidden", "false");
+  kpRender();
+}
+function closeKeypad() {
+  kp = null;
+  kpEl.classList.remove("open"); kpEl.setAttribute("aria-hidden", "true");
+}
+function kpPlayer() { return kp && state.players.find(p => p.id === kp.queue[kp.index]); }
+function kpRender() {
+  const p = kpPlayer(); if (!p) { closeKeypad(); return; }
+  document.getElementById("kpName").textContent = p.name;
+  document.getElementById("kpCurrent").textContent = total(p);
+  const entryEl = document.getElementById("kpEntry");
+  entryEl.textContent = kp.entry === "" ? "0" : kp.entry;
+  entryEl.classList.toggle("placeholder", kp.entry === "");
+  const val = parseInt(kp.entry || "0", 10);
+  document.getElementById("kpNewTotal").textContent = kp.entry === "" ? "" : "= " + (total(p) + val);
+  document.getElementById("kpAdd").textContent =
+    kp.index === kp.queue.length - 1 ? "Add" : "Add · next player";
+}
+function kpKey(k) {
+  if (!kp) return;
+  if (k === "⌫") kp.entry = kp.entry.slice(0, -1);
+  else if (k === "Skip · 0") { kp.entry = "0"; kpCommit(); return; }
+  else if (kp.entry.replace(/^0+/, "").length < 3) kp.entry = (kp.entry === "0" ? "" : kp.entry) + k;
+  kpRender();
+}
+function kpCommit() {
+  const p = kpPlayer(); if (!p) { closeKeypad(); return; }
+  const val = parseInt(kp.entry || "0", 10);
+  addPoints(p, val);
+  kp.entry = "";
+  let next = kp.index + 1;
+  while (next < kp.queue.length) {
+    const np = state.players.find(x => x.id === kp.queue[next]);
+    if (np && !isOut(np)) break;
+    next++;
+  }
+  if (next >= kp.queue.length || winner()) { closeKeypad(); return; }
+  kp.index = next;
+  kpRender();
+}
+document.getElementById("kpAdd").addEventListener("click", kpCommit);
+document.getElementById("kpClose").addEventListener("click", closeKeypad);
+
+/* Actions */
+document.getElementById("undoBtn").addEventListener("click", () => {
+  const prev = undoStack.pop(); if (!prev) return;
+  state = JSON.parse(prev); save(); render();
+});
+document.getElementById("resetBtn").addEventListener("click", () => {
+  snapshot();
+  state.players.forEach(p => { p.entries = []; p.outOrder = null; });
+  state.outCounter = 0; save(); render();
+});
+const confirmBar = document.getElementById("confirmBar");
+document.getElementById("deleteAllBtn").addEventListener("click", () => {
+  document.getElementById("confirmText").textContent =
+    "Delete all " + state.players.length + " players and their scores?";
+  confirmBar.classList.add("open");
+});
+document.getElementById("confirmNo").addEventListener("click", () => confirmBar.classList.remove("open"));
+document.getElementById("confirmYes").addEventListener("click", () => {
+  snapshot(); state = { players: [], outCounter: 0 }; openHistory.clear();
+  confirmBar.classList.remove("open"); save(); render();
+});
+
+/* Generate a PNG apple-touch-icon (black, white S) at runtime */
+(function () {
+  try {
+    const c = document.createElement("canvas"); c.width = c.height = 180;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 180, 180);
+    ctx.fillStyle = "#fff"; ctx.font = "800 118px -apple-system, Helvetica, Arial, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("S", 90, 96);
+    document.getElementById("appleIcon").href = c.toDataURL("image/png");
+  } catch (e) {}
+})();
+
+render();
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
